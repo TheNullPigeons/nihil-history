@@ -1476,28 +1476,18 @@ class NihilHistoryTUI(App[None]):
             self._render_empty()
             return
 
-        prev_creds = self.query_one("#creds_table", DataTable).cursor_row
-        prev_hosts = self.query_one("#hosts_table", DataTable).cursor_row
-        prev_matrix = self.query_one("#matrix_table", DataTable).cursor_row
-        prev_targets = self.query_one("#targets_table", DataTable).cursor_row
+        tables = [self.query_one(f"#{tab}_table", DataTable) for tab in self._TABS]
+        previous_rows = [table.cursor_row for table in tables]
 
         self.state.creds = creds
         self.state.hosts = hosts
         self.state.links = links
         self.state.targets = tgts
-        self._render_creds(creds)
-        self._render_hosts(hosts)
-        self._render_matrix(links)
-        self._render_targets(tgts)
+        self._apply_search()
 
-        if creds:
-            self.query_one("#creds_table", DataTable).move_cursor(row=max(0, min(prev_creds, len(creds) - 1)))
-        if hosts:
-            self.query_one("#hosts_table", DataTable).move_cursor(row=max(0, min(prev_hosts, len(hosts) - 1)))
-        if links:
-            self.query_one("#matrix_table", DataTable).move_cursor(row=max(0, min(prev_matrix, len(links) - 1)))
-        if tgts:
-            self.query_one("#targets_table", DataTable).move_cursor(row=max(0, min(prev_targets, len(tgts) - 1)))
+        for table, row in zip(tables, previous_rows):
+            if table.row_count:
+                table.move_cursor(row=max(0, min(row, table.row_count - 1)))
         if status_message:
             self._set_status(status_message)
         else:

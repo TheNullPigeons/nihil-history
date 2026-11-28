@@ -43,7 +43,7 @@ class TuiNavigationTests(unittest.IsolatedAsyncioTestCase):
         app = NihilHistoryTUI()
         async with app.run_test() as pilot:
             app.state.hosts = [SimpleNamespace(id=i, ip=f"10.10.10.{i}", hostname="host",
-                                               operating_system="Windows", role=None) for i in range(3)]
+                                               operating_system="Windows", role=None, ca_name=None) for i in range(3)]
             app._apply_search()
             await pilot.press("2")
             table = app.query_one("#hosts_table", DataTable)
@@ -61,7 +61,7 @@ class TuiNavigationTests(unittest.IsolatedAsyncioTestCase):
         with patch.object(NihilHistoryTUI, "is_inline", property(lambda self: True)):
             async with app.run_test(size=(100, 24)) as pilot:
                 hosts = [SimpleNamespace(id=8, ip="10.100.100.100", hostname="LLDAP01.example.test",
-                                         operating_system="Windows Server 2022", role=None)]
+                                         operating_system="Windows Server 2022", role=None, ca_name=None)]
                 self.enterContext(patch("nihil_history.tui.creds_list", return_value=[]))
                 self.enterContext(patch("nihil_history.tui.hosts_list", return_value=hosts))
                 self.enterContext(patch("nihil_history.tui.access_list", return_value=[]))
@@ -114,6 +114,42 @@ class TuiNavigationTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(table.cursor_row, 1)
             await pilot.press("up")
             self.assertEqual(table.cursor_row, 0)
+
+    async def test_host_search_survives_set_and_edit(self):
+        app = NihilHistoryTUI()
+        hosts = [
+            SimpleNamespace(id=i, ip=ip, hostname="host", operating_system=None, role=None, ca_name=None)
+            for i, ip in enumerate(("192.168.38.1", "192.168.37.1", "192.168.37.2"), start=1)
+        ]
+        self.enterContext(patch("nihil_history.tui.creds_list", return_value=[]))
+        self.enterContext(patch("nihil_history.tui.hosts_list", return_value=hosts))
+        self.enterContext(patch("nihil_history.tui.access_list", return_value=[]))
+        self.enterContext(patch("nihil_history.tui.targets_list", return_value=[]))
+        self.enterContext(patch.object(app, "_refresh_all", self.refresh_all.__get__(app)))
+        hosts_set = self.enterContext(patch("nihil_history.tui.hosts_set"))
+        hosts_update = self.enterContext(patch(
+            "nihil_history.tui.hosts_update",
+            side_effect=lambda **values: setattr(hosts[2], "ip", values["ip"]),
+        ))
+
+        async with app.run_test() as pilot:
+            await pilot.press("2", "slash")
+            bar = app.query_one("#search_bar", Input)
+            bar.value = "192.168.37."
+            await pilot.press("enter", "down", "s")
+            table = app.query_one("#hosts_table", DataTable)
+            hosts_set.assert_called_once_with(3)
+            self.assertEqual(table.row_count, 2)
+            self.assertEqual(table.cursor_row, 1)
+
+            await pilot.press("e")
+            app.screen.dismiss(["192.168.38.2", "host", "", "", ""])
+            await pilot.pause()
+            self.assertEqual(hosts_update.call_args.kwargs["host_id"], 3)
+            self.assertEqual(bar.value, "192.168.37.")
+            self.assertEqual(table.row_count, 1)
+            self.assertEqual(table.cursor_row, 0)
+            self.assertEqual(table.get_cell_at(Coordinate(0, 2)), "192.168.37.1")
 
     async def test_switching_after_search_restores_each_table_once(self):
         app = NihilHistoryTUI()
