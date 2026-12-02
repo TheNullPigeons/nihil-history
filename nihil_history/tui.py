@@ -10,6 +10,7 @@ from textual.coordinate import Coordinate
 from textual.screen import ModalScreen
 from textual.strip import Strip
 from textual.widgets import Button, DataTable, Footer, Header, Input, Label, Markdown, Static, TabPane, TabbedContent
+from rich.text import Text
 
 from nihil_history.config import load_config, save_config
 from nihil_history.services import (
@@ -1178,9 +1179,14 @@ class NihilHistoryTUI(App[None]):
                      q in (h.hostname or "").lower() or
                      q in (h.operating_system or "").lower() or
                      q in (h.role or "").lower()]
-            links = [lnk for lnk in self.state.links if
-                     q in lnk.protocol.lower() or
-                     q in lnk.status.lower()]
+            cred_by_id = {cred.id: cred for cred in self.state.creds}
+            host_by_id = {host.id: host for host in self.state.hosts}
+            links = [lnk for lnk in self.state.links
+                     if q in lnk.protocol.lower() or q in lnk.status.lower()
+                     or q in ((cred_by_id.get(lnk.cred_id) and cred_by_id[lnk.cred_id].username) or "").lower()
+                     or q in ((cred_by_id.get(lnk.cred_id) and cred_by_id[lnk.cred_id].domain) or "").lower()
+                     or q in ((host_by_id.get(lnk.host_id) and host_by_id[lnk.host_id].hostname) or "").lower()
+                     or q in ((host_by_id.get(lnk.host_id) and host_by_id[lnk.host_id].ip) or "").lower()]
             tgts = [t for t in (self.state.targets or []) if
                     q in t.name.lower() or
                     q in (t.user or "").lower() or
@@ -1557,6 +1563,9 @@ class NihilHistoryTUI(App[None]):
         table.add_column("LinkID")
         table.add_column("Cred")
         table.add_column("Host")
+        table.add_column("IP")
+        table.add_column("Role")
+        table.add_column("Admin")
         table.add_column("Protocol")
         table.add_column("Status")
         creds = {cred.id: cred for cred in self.state.creds}
@@ -1564,10 +1573,15 @@ class NihilHistoryTUI(App[None]):
         for link in links:
             cred = creds.get(link.cred_id)
             host = hosts.get(link.host_id)
-            cred_name = (f"{cred.domain}\\{cred.username}" if cred and cred.domain and cred.username
+            cred_name = (f"{cred.username}@{cred.domain}" if cred and cred.domain and cred.username
                          else (cred.username or cred.domain if cred else None)) or str(link.cred_id)
             host_name = (host.hostname or host.ip if host else None) or str(link.host_id)
-            table.add_row(str(link.id), cred_name, host_name, link.protocol, link.status)
+            dc_admin = bool(link.admin and host and (host.role or "").upper() == "DC")
+            row_style = "bold #ff8800" if dc_admin else None
+            cells = (str(link.id), cred_name, host_name, host.ip if host and host.ip else "-",
+                     host.role if host and host.role else "-", "yes" if link.admin else "no",
+                     link.protocol, link.status)
+            table.add_row(*(Text(str(cell), style=row_style) if row_style else cell for cell in cells))
 
     def _selected_cred(self):
         table = self.query_one("#creds_table", DataTable)
