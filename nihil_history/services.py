@@ -440,7 +440,7 @@ def hosts_update(host_id: int, ip: str | None, hostname: str | None, domain: str
     return host
 
 
-def access_link(cred_id: int, host_id: int, protocol: str, status: str, source: str = "manual") -> AccessLink:
+def access_link(cred_id: int, host_id: int, protocol: str, status: str, source: str = "manual", admin: bool = False) -> AccessLink:
     init_db()
     eid = _engagement_id()
     protocol = validate_protocol(protocol)
@@ -458,6 +458,7 @@ def access_link(cred_id: int, host_id: int, protocol: str, status: str, source: 
             host_id=host_id,
             protocol=protocol,
             status=status,
+            admin=admin,
             source=source,
         )
         session.add(link)
@@ -469,6 +470,14 @@ def access_link(cred_id: int, host_id: int, protocol: str, status: str, source: 
 def access_list() -> list[AccessLink]:
     with get_session() as session:
         return list(session.scalars(select(AccessLink).where(AccessLink.engagement_id == _engagement_id()).order_by(AccessLink.id)).all())
+
+
+def access_set_admin(link_id: int, admin: bool) -> None:
+    with get_session() as session:
+        link = session.scalar(select(AccessLink).where(AccessLink.id == link_id, AccessLink.engagement_id == _engagement_id()))
+        if link is not None and link.admin != admin:
+            link.admin = admin
+            session.commit()
 
 
 def access_remove(link_id: int) -> None:

@@ -5,7 +5,7 @@ import sqlite3
 from pathlib import Path
 
 from nihil_history.config import load_config
-from nihil_history.services import access_link, access_list, creds_add, creds_list, hosts_add, hosts_list
+from nihil_history.services import access_link, access_list, access_set_admin, creds_add, creds_list, hosts_add, hosts_list
 from nihil_history.validators import validate_domain
 
 _DEFAULT_WORKSPACES = Path("~/.nxc/workspaces")
@@ -113,14 +113,17 @@ def _import_links(db_path: Path, proto: str, source: str, cred_index: dict[tuple
             }
         hosts = {hid: ip for hid, ip in cur.execute("SELECT id, ip FROM hosts")}
         pairs: set[tuple[int, int]] = set()
+        admin_pairs: set[tuple[int, int]] = set()
         for table in rel_tables:
             for userid, hostid in cur.execute(f"SELECT userid, hostid FROM {table}"):
                 pairs.add((userid, hostid))
+                if table == "admin_relations":
+                    admin_pairs.add((userid, hostid))
         conn.close()
     except Exception:
         return 0
 
-    existing = {(link.cred_id, link.host_id, link.protocol) for link in access_list()}
+    existing = {(link.cred_id, link.host_id, link.protocol): link for link in access_list()}
     added = 0
     for userid, hostid in pairs:
         user = users.get(userid)
@@ -131,13 +134,16 @@ def _import_links(db_path: Path, proto: str, source: str, cred_index: dict[tuple
         host_id = host_by_ip.get(ip)
         if cred_id is None or host_id is None:
             continue
-        if (cred_id, host_id, proto) in existing:
+        key = (cred_id, host_id, proto)
+        if key in existing:
+            access_set_admin(existing[key].id, (userid, hostid) in admin_pairs)
             continue
         try:
-            access_link(cred_id=cred_id, host_id=host_id, protocol=proto, status="valid", source=source)
+            access_link(cred_id=cred_id, host_id=host_id, protocol=proto, status="valid", source=source,
+                        admin=(userid, hostid) in admin_pairs)
         except ValueError:
             continue
-        existing.add((cred_id, host_id, proto))
+        existing[key] = True
         added += 1
     return added
 
