@@ -1559,8 +1559,15 @@ class NihilHistoryTUI(App[None]):
         table.add_column("Host")
         table.add_column("Protocol")
         table.add_column("Status")
+        creds = {cred.id: cred for cred in self.state.creds}
+        hosts = {host.id: host for host in self.state.hosts}
         for link in links:
-            table.add_row(str(link.id), str(link.cred_id), str(link.host_id), link.protocol, link.status)
+            cred = creds.get(link.cred_id)
+            host = hosts.get(link.host_id)
+            cred_name = (f"{cred.domain}\\{cred.username}" if cred and cred.domain and cred.username
+                         else (cred.username or cred.domain if cred else None)) or str(link.cred_id)
+            host_name = (host.hostname or host.ip if host else None) or str(link.host_id)
+            table.add_row(str(link.id), cred_name, host_name, link.protocol, link.status)
 
     def _selected_cred(self):
         table = self.query_one("#creds_table", DataTable)
