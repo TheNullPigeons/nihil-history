@@ -18,7 +18,7 @@ dependencies = [
 ]
 
 authors = [{ name = "TheNullPigeons" }]
-license = "MIT"
+license = "GPL-3.0-or-later"
 
 [project.scripts]
 nihil-history = "nihil_history.cli:app"
