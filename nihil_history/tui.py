@@ -57,6 +57,28 @@ class SelectionState:
     targets: list = None
 
 
+def _fuzzy_match(query: str, *values: str) -> bool:
+    """Match each query word as an ordered subsequence of one field."""
+    fields = [(value or "").lower() for value in values]
+    for word in query.split():
+        if not any(all(char in chars for char in word) for chars in (iter(field) for field in fields)):
+            return False
+    return True
+
+
+def _match_credential(query: str, fuzzy_values: tuple[str, ...], exact_values: tuple[str, ...]) -> bool:
+    """Use fuzzy matching for readable fields and exact matching for secrets."""
+    fuzzy_fields = tuple((value or "").lower() for value in fuzzy_values)
+    exact_fields = tuple((value or "").lower() for value in exact_values)
+    return all(
+        any(all(char in iter(field) for char in word) for field in fuzzy_fields)
+        or any(word in field or (any(char.isdigit() for char in word)
+                                 and all(char in iter(field) for char in word))
+               for field in exact_fields)
+        for word in query.split()
+    )
+
+
 class QuickInputScreen(ModalScreen[str | None]):
     BINDINGS = [
         Binding("escape", "cancel", "Cancel"),
@@ -1168,33 +1190,20 @@ class NihilHistoryTUI(App[None]):
         q = self._search_query
         if q:
             creds = [c for c in self.state.creds if
-                     q in (c.username or "").lower() or
-                     q in (c.password or "").lower() or
-                     q in (c.hash or "").lower() or
-                     q in (c.secret or "").lower() or
-                     q in (c.domain or "").lower() or
-                     q in (c.source or "").lower()]
+                     _match_credential(q, (c.username, c.domain, c.source),
+                                       (c.password, c.hash, c.secret))]
             hosts = [h for h in self.state.hosts if
-                     q in (h.ip or "").lower() or
-                     q in (h.hostname or "").lower() or
-                     q in (h.operating_system or "").lower() or
-                     q in (h.role or "").lower()]
+                     _fuzzy_match(q, h.ip, h.hostname, h.operating_system, h.role)]
             cred_by_id = {cred.id: cred for cred in self.state.creds}
             host_by_id = {host.id: host for host in self.state.hosts}
-            links = [lnk for lnk in self.state.links
-                     if q in lnk.protocol.lower() or q in lnk.status.lower()
-                     or q in ((cred_by_id.get(lnk.cred_id) and cred_by_id[lnk.cred_id].username) or "").lower()
-                     or q in ((cred_by_id.get(lnk.cred_id) and cred_by_id[lnk.cred_id].domain) or "").lower()
-                     or q in ((host_by_id.get(lnk.host_id) and host_by_id[lnk.host_id].hostname) or "").lower()
-                     or q in ((host_by_id.get(lnk.host_id) and host_by_id[lnk.host_id].ip) or "").lower()]
+            links = [lnk for lnk in self.state.links if _fuzzy_match(
+                q, lnk.protocol, lnk.status,
+                cred_by_id.get(lnk.cred_id) and cred_by_id[lnk.cred_id].username,
+                cred_by_id.get(lnk.cred_id) and cred_by_id[lnk.cred_id].domain,
+                host_by_id.get(lnk.host_id) and host_by_id[lnk.host_id].hostname,
+                host_by_id.get(lnk.host_id) and host_by_id[lnk.host_id].ip)]
             tgts = [t for t in (self.state.targets or []) if
-                    q in t.name.lower() or
-                    q in (t.user or "").lower() or
-                    q in (t.group or "").lower() or
-                    q in (t.object or "").lower() or
-                    q in (t.computer or "").lower() or
-                    q in (t.domain or "").lower() or
-                    q in (t.principal or "").lower()]
+                    _fuzzy_match(q, t.name, t.user, t.group, t.object, t.computer, t.domain, t.principal)]
         else:
             creds = self.state.creds
             hosts = self.state.hosts

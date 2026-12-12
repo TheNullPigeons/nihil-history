@@ -6,7 +6,21 @@ from textual.containers import VerticalScroll
 from textual.coordinate import Coordinate
 from textual.widgets import DataTable, Input, Markdown, TabbedContent
 
-from nihil_history.tui import EngagementScreen, HelpScreen, MultiFieldScreen, NihilHistoryTUI, QuickInputScreen
+from nihil_history.tui import (
+    EngagementScreen, HelpScreen, MultiFieldScreen, NihilHistoryTUI, QuickInputScreen,
+    _fuzzy_match, _match_credential,
+)
+
+
+class SearchTests(unittest.TestCase):
+    def test_fuzzy_search_matches_subsequences_across_fields(self):
+        self.assertTrue(_fuzzy_match("adm north", "administrator", "NORTH.LOCAL"))
+        self.assertFalse(_fuzzy_match("adm south", "administrator", "NORTH.LOCAL"))
+        self.assertFalse(_fuzzy_match("ess", "Guest", "NORTH.SEVENKINGDOMS.LOCAL", "aad3b435"))
+        self.assertTrue(_match_credential("administrator add3 cec", ("Administrator", "ESSOS.LOCAL"),
+                                          ("aad3b435...cec24da",)))
+        self.assertFalse(_match_credential("administrator add3 cec", ("Administrator", "NORTH.LOCAL"),
+                                           ("aad3b435...dbd13e1c",)))
 
 
 class TuiNavigationTests(unittest.IsolatedAsyncioTestCase):
