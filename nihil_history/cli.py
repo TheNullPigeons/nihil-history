@@ -8,6 +8,7 @@ import typer
 from rich.console import Console
 from rich.table import Table
 
+from nihil_history import __version__
 from nihil_history.config import load_config, save_config
 from nihil_history.db import init_db
 from nihil_history.services import (
@@ -64,8 +65,17 @@ def _handle_missing_engagement(exc: MissingEngagementError) -> None:
     raise typer.Exit(code=1)
 
 
+def _version_callback(value: bool) -> None:
+    if value:
+        console.print(f"nihil-history {__version__}", highlight=False)
+        raise typer.Exit()
+
+
 @app.callback()
-def main(ctx: typer.Context) -> None:
+def main(
+    ctx: typer.Context,
+    version: bool = typer.Option(False, "--version", "-v", callback=_version_callback, is_eager=True, help="Show the version and exit."),
+) -> None:
     binary_name = Path(sys.argv[0]).name
     if binary_name == "nxh":
         console.print("[yellow]Deprecated alias:[/yellow] use `nhi` instead of `nxh`.")
@@ -526,6 +536,7 @@ def cmd_tui(full: bool = typer.Option(False, "--full", help="Use the full termin
 def tui_main() -> None:
     parser = argparse.ArgumentParser(description="Browse nihil-history interactively.")
     parser.add_argument("--full", action="store_true", default=Path(sys.argv[0]).name == "nhitf", help="Use the full terminal screen.")
+    parser.add_argument("-v", "--version", action="version", version=f"nihil-history {__version__}")
     args = parser.parse_args()
     init_db()
     ensure_default_engagement()
