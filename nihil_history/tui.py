@@ -1,6 +1,10 @@
 from __future__ import annotations
 
+import argparse
 from dataclasses import dataclass
+from importlib import import_module
+from pathlib import Path
+import sys
 
 from textual import on
 from textual.app import App, ComposeResult
@@ -12,41 +16,52 @@ from textual.strip import Strip
 from textual.widgets import Button, DataTable, Footer, Header, Input, Label, Markdown, Static, TabPane, TabbedContent
 from rich.text import Text
 
+from nihil_history import __version__
 from nihil_history.config import load_config, save_config
-from nihil_history.services import (
-    MissingEngagementError,
-    ensure_default_engagement,
-    access_link,
-    access_list,
-    access_remove,
-    access_update,
-    creds_add,
-    creds_list,
-    creds_remove,
-    creds_set,
-    creds_update,
-    engagement_delete,
-    engagement_init,
-    engagement_list,
-    engagement_merge,
-    engagement_rename,
-    hosts_add,
-    hosts_list,
-    hosts_remove,
-    hosts_set,
-    hosts_update,
-    require_engagement,
-    targets_add,
-    targets_list,
-    targets_remove,
-    targets_set,
-    targets_update,
-)
-from nihil_history.sync_nxc import nxc_delete_credential, nxc_delete_host
+from nihil_history.errors import MissingEngagementError
 from nihil_history.validators import (
     ALLOWED_PROTOCOLS,
     ALLOWED_STATUS,
 )
+
+
+def _lazy(name: str, module: str = "services"):
+    # Bound on first call: the backend pulls in sqlalchemy (~200 ms) and the first frame must not wait for it.
+    def call(*args, **kwargs):
+        return getattr(import_module(f"nihil_history.{module}"), name)(*args, **kwargs)
+
+    return call
+
+
+ensure_default_engagement = _lazy("ensure_default_engagement")
+access_link = _lazy("access_link")
+access_list = _lazy("access_list")
+access_remove = _lazy("access_remove")
+access_update = _lazy("access_update")
+creds_add = _lazy("creds_add")
+creds_list = _lazy("creds_list")
+creds_remove = _lazy("creds_remove")
+creds_set = _lazy("creds_set")
+creds_update = _lazy("creds_update")
+engagement_delete = _lazy("engagement_delete")
+engagement_init = _lazy("engagement_init")
+engagement_list = _lazy("engagement_list")
+engagement_merge = _lazy("engagement_merge")
+engagement_rename = _lazy("engagement_rename")
+hosts_add = _lazy("hosts_add")
+hosts_list = _lazy("hosts_list")
+hosts_remove = _lazy("hosts_remove")
+hosts_set = _lazy("hosts_set")
+hosts_update = _lazy("hosts_update")
+require_engagement = _lazy("require_engagement")
+targets_add = _lazy("targets_add")
+targets_list = _lazy("targets_list")
+targets_remove = _lazy("targets_remove")
+targets_set = _lazy("targets_set")
+targets_update = _lazy("targets_update")
+import_nxc_db = _lazy("import_nxc_db", "sync_nxc")
+nxc_delete_credential = _lazy("nxc_delete_credential", "sync_nxc")
+nxc_delete_host = _lazy("nxc_delete_host", "sync_nxc")
 
 
 @dataclass(slots=True)
@@ -639,7 +654,7 @@ class NihilHistoryTUI(App[None]):
         self._visual_prev_sel: range | None = None
         yield Header()
         with Container():
-            yield Static("Ready", id="status")
+            yield Static("Loading...", id="status")
             yield SearchInput(id="search_bar", placeholder="/search...")
             with TabbedContent(initial="creds"):
                 with TabPane("Credentials", id="creds"):
@@ -662,8 +677,16 @@ class NihilHistoryTUI(App[None]):
             animate(attribute, value, **kwargs)
 
         underline.animate = animate_tab
+
+    def on_ready(self) -> None:
+        # Runs after the first frame is on screen: the backend import and the data load happen here.
         try:
             ensure_default_engagement()
+        except Exception:
+            pass
+        try:
+            entry = require_engagement()
+            import_nxc_db(workspace_name=entry.nxc_workspace or entry.name)
         except Exception:
             pass
         cfg = load_config()
@@ -1648,3 +1671,10 @@ class NihilHistoryTUI(App[None]):
             return None
         return self._vis_targets[idx]
 
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Browse nihil-history interactively.")
+    parser.add_argument("--full", action="store_true", default=Path(sys.argv[0]).name == "nhitf", help="Use the full terminal screen.")
+    parser.add_argument("-v", "--version", action="version", version=f"nihil-history {__version__}")
+    args = parser.parse_args()
+    NihilHistoryTUI().run(inline=not args.full)

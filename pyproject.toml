@@ -23,8 +23,8 @@ license = "GPL-3.0-or-later"
 [project.scripts]
 nihil-history = "nihil_history.cli:app"
 nhi = "nihil_history.cli:app"
-nhit = "nihil_history.cli:tui_main"
-nhitf = "nihil_history.cli:tui_main"
+nhit = "nihil_history.tui:main"
+nhitf = "nihil_history.tui:main"
 
 [project.optional-dependencies]
 dev = [

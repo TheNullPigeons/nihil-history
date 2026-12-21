@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import argparse
 from pathlib import Path
 import sys
 
@@ -10,7 +9,6 @@ from rich.table import Table
 
 from nihil_history import __version__
 from nihil_history.config import load_config, save_config
-from nihil_history.db import init_db
 from nihil_history.services import (
     MissingEngagementError,
     ensure_default_engagement,
@@ -80,7 +78,7 @@ def main(
     if binary_name == "nxh":
         console.print("[yellow]Deprecated alias:[/yellow] use `nhi` instead of `nxh`.")
     ensure_default_engagement()
-    if ctx.invoked_subcommand != "sync":
+    if ctx.invoked_subcommand not in ("sync", "tui"):  # the TUI syncs after its first frame
         try:
             entry = require_engagement()
             import_nxc_db(workspace_name=entry.nxc_workspace or entry.name)
@@ -531,21 +529,6 @@ def cmd_sync_nxc(
 @app.command("tui")
 def cmd_tui(full: bool = typer.Option(False, "--full", help="Use the full terminal screen.")) -> None:
     NihilHistoryTUI().run(inline=not full)
-
-
-def tui_main() -> None:
-    parser = argparse.ArgumentParser(description="Browse nihil-history interactively.")
-    parser.add_argument("--full", action="store_true", default=Path(sys.argv[0]).name == "nhitf", help="Use the full terminal screen.")
-    parser.add_argument("-v", "--version", action="version", version=f"nihil-history {__version__}")
-    args = parser.parse_args()
-    init_db()
-    ensure_default_engagement()
-    try:
-        entry = require_engagement()
-        import_nxc_db(workspace_name=entry.nxc_workspace or entry.name)
-    except Exception:
-        pass
-    NihilHistoryTUI().run(inline=not args.full)
 
 
 @export_app.command("json")

@@ -9,6 +9,7 @@ from sqlalchemy import select
 from nihil_history.config import env_file_path, key_path, load_config, save_config
 from nihil_history.crypto import decrypt_secret, encrypt_secret, load_or_create_key
 from nihil_history.db import get_session, init_db
+from nihil_history.errors import MissingEngagementError
 from nihil_history.models import AccessLink, Credential, Engagement, Host, Target
 from nihil_history import nxc
 from nihil_history.validators import (
@@ -17,10 +18,6 @@ from nihil_history.validators import (
     validate_protocol,
     validate_status,
 )
-
-
-class MissingEngagementError(RuntimeError):
-    pass
 
 
 def ensure_default_engagement() -> None:

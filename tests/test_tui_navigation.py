@@ -27,8 +27,17 @@ class TuiNavigationTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         self.refresh_all = NihilHistoryTUI._refresh_all
         self.enterContext(patch("nihil_history.tui.ensure_default_engagement"))
+        self.enterContext(patch("nihil_history.tui.require_engagement", return_value=SimpleNamespace(nxc_workspace=None, name="test")))
+        self.nxc_sync = self.enterContext(patch("nihil_history.tui.import_nxc_db"))
         self.enterContext(patch("nihil_history.tui.load_config", return_value=SimpleNamespace(current_engagement="test")))
         self.enterContext(patch.object(NihilHistoryTUI, "_refresh_all"))
+
+    async def test_startup_loads_data_and_syncs_nxc(self):
+        app = NihilHistoryTUI()
+        async with app.run_test() as pilot:
+            await pilot.pause()
+            self.nxc_sync.assert_called_once_with(workspace_name="test")
+            NihilHistoryTUI._refresh_all.assert_called_once()
 
     async def test_engagement_new_accepts_a_and_n(self):
         app = NihilHistoryTUI()
