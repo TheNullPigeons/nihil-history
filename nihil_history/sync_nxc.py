@@ -80,6 +80,39 @@ def _build_cred_index(creds) -> dict[tuple, int]:
     return {_cred_key(c.username, c.domain, c.password, c.hash): c.id for c in creds}
 
 
+def _host_rank(h: dict) -> tuple:
+    """Best NXC row first: a real (dotted) domain, then an FQDN, then a known OS."""
+    hostname = h.get("hostname") or ""
+    domain = h.get("domain") or ""
+    return (0 if "." in domain else 1, 0 if "." in hostname else 1, 0 if h.get("os") else 1)
+
+
+def _pick_hosts(rows: list[dict], known_ips: set[str], known_names: set[str]) -> list[dict]:
+    """One host per IP, and no IP-less row for a name we already have.
+
+    NXC keeps one row per protocol database (smb, ldap, rdp...), each with its
+    own spelling of the same machine. Deduplicating on (ip, hostname) kept every
+    spelling as a separate host; keep the best-ranked row per IP instead.
+    Mutates known_ips / known_names so callers can keep them across workspaces.
+    """
+    picked = []
+    for h in sorted(rows, key=_host_rank):
+        ip = h.get("ip")
+        name = (h.get("hostname") or "").strip().lower()
+        if not ip and not name:
+            continue
+        if ip and ip in known_ips:
+            continue
+        if not ip and (name in known_names or name.split(".")[0] in {n.split(".")[0] for n in known_names}):
+            continue
+        picked.append(h)
+        if ip:
+            known_ips.add(ip)
+        if name:
+            known_names.add(name)
+    return picked
+
+
 def _build_host_index(hosts) -> tuple[set[tuple], dict[str, int]]:
     pairs = {(h.ip, h.hostname or None) for h in hosts}
     by_ip = {h.ip: h.id for h in hosts if h.ip}
@@ -187,16 +220,19 @@ def _extract_hosts(db_path: Path, query: str, source: str) -> list[dict]:
             ip = hostname = domain = os_name = None
             if "os" in columns and "domain" in columns:
                 ip, hostname, domain, os_name = row
-                if hostname and domain and "." not in hostname:
-                    hostname = f"{hostname}.{domain}"
             elif "domain" in columns:
                 ip, hostname, domain = row
-                if hostname and domain and "." not in hostname:
-                    hostname = f"{hostname}.{domain}"
             elif "ip" in columns:
                 ip, hostname = row
             else:
                 hostname = row[0]
+            # NXC stores the machine name itself as "domain" for local or workgroup
+            # logons (CASTELBLACK / CASTELBLACK): that is no domain, and joining
+            # the two gave bogus names like CASTELBLACK.CASTELBLACK.
+            if hostname and domain and domain.strip().lower() == hostname.strip().lower():
+                domain = None
+            if hostname and domain and "." not in hostname:
+                hostname = f"{hostname}.{domain}"
             if ip:
                 try:
                     ipaddress.ip_address(ip.strip())
@@ -353,6 +389,8 @@ def import_nxc_db(workspaces_path: str | None = None, workspace_name: str | None
     # on large histories.
     cred_index = _build_cred_index(creds_list()) if config.sync_credentials else {}
     host_pairs, host_by_ip = _build_host_index(hosts_list()) if config.sync_hosts else (set(), {})
+    known_ips = set(host_by_ip)
+    known_names = {hostname.lower() for _, hostname in host_pairs if hostname}
 
     for workspace in candidates:
         if not workspace.is_dir():
@@ -372,9 +410,7 @@ def import_nxc_db(workspaces_path: str | None = None, workspace_name: str | None
             if host_q and config.sync_hosts:
                 all_hosts.extend(_extract_hosts(db_path, host_q, source))
 
-        for h in all_hosts:
-            if not h["ip"] and not h["hostname"]:
-                continue
+        for h in _pick_hosts(all_hosts, known_ips, known_names):
             pair = (h["ip"], h["hostname"] or None)
             if pair in host_pairs:
                 continue
