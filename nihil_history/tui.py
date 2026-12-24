@@ -83,13 +83,11 @@ def _fuzzy_match(query: str, *values: str) -> bool:
 
 def _match_credential(query: str, fuzzy_values: tuple[str, ...], exact_values: tuple[str, ...]) -> bool:
     """Use fuzzy matching for readable fields and exact matching for secrets."""
-    fuzzy_fields = tuple((value or "").lower() for value in fuzzy_values)
     exact_fields = tuple((value or "").lower() for value in exact_values)
     return all(
-        any(all(char in iter(field) for char in word) for field in fuzzy_fields)
-        or any(word in field or (any(char.isdigit() for char in word)
-                                 and all(char in iter(field) for char in word))
-               for field in exact_fields)
+        _fuzzy_match(word, *fuzzy_values)
+        or any(word in field for field in exact_fields)
+        or (any(char.isdigit() for char in word) and _fuzzy_match(word, *exact_values))
         for word in query.split()
     )
 

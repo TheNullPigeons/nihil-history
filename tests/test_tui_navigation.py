@@ -17,8 +17,10 @@ class SearchTests(unittest.TestCase):
         self.assertTrue(_fuzzy_match("adm north", "administrator", "NORTH.LOCAL"))
         self.assertFalse(_fuzzy_match("adm south", "administrator", "NORTH.LOCAL"))
         self.assertFalse(_fuzzy_match("ess", "Guest", "NORTH.SEVENKINGDOMS.LOCAL", "aad3b435"))
-        self.assertTrue(_match_credential("administrator add3 cec", ("Administrator", "ESSOS.LOCAL"),
+        self.assertTrue(_match_credential("administrator a3b5 cec", ("Administrator", "ESSOS.LOCAL"),
                                           ("aad3b435...cec24da",)))
+        # Same letters in another order are not a match: "administrator" is not in this domain.
+        self.assertFalse(_match_credential("administrator", ("guest", "NORTH.SEVENKINGDOMS.LOCAL"), ("",)))
         self.assertFalse(_match_credential("administrator add3 cec", ("Administrator", "NORTH.LOCAL"),
                                            ("aad3b435...dbd13e1c",)))
 
