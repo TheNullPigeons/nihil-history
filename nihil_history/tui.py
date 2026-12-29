@@ -62,6 +62,8 @@ targets_update = _lazy("targets_update")
 import_nxc_db = _lazy("import_nxc_db", "sync_nxc")
 nxc_delete_credential = _lazy("nxc_delete_credential", "sync_nxc")
 nxc_delete_host = _lazy("nxc_delete_host", "sync_nxc")
+gofenrir_delete_credential = _lazy("gofenrir_delete_credential", "sync_gofenrir")
+gofenrir_delete_host = _lazy("gofenrir_delete_host", "sync_gofenrir")
 
 
 @dataclass(slots=True)
@@ -1449,9 +1451,11 @@ class NihilHistoryTUI(App[None]):
             return 0
         try:
             if entity == "creds":
-                return nxc_delete_credential(workspace, obj.username, obj.domain, obj.password, obj.hash)
+                return nxc_delete_credential(workspace, obj.username, obj.domain, obj.password, obj.hash) \
+                    + gofenrir_delete_credential(workspace, obj.username, obj.domain, obj.password, obj.hash)
             if entity == "hosts":
-                return nxc_delete_host(workspace, obj.ip, obj.hostname)
+                return nxc_delete_host(workspace, obj.ip, obj.hostname) \
+                    + gofenrir_delete_host(workspace, obj.ip, obj.hostname)
         except Exception:
             return 0
         return 0

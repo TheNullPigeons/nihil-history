@@ -43,6 +43,7 @@ from nihil_history.services import (
 )
 from nihil_history.sync_nmap import import_nmap_xml
 from nihil_history.sync_nxc import import_nxc_db
+from nihil_history.sync_gofenrir import import_gofenrir_db
 from nihil_history.tui import NihilHistoryTUI
 
 app = typer.Typer(no_args_is_help=True, help="nihil-history CLI", context_settings={"help_option_names": ["-h", "--help"]})
@@ -82,6 +83,11 @@ def main(
         try:
             entry = require_engagement()
             import_nxc_db(workspace_name=entry.nxc_workspace or entry.name)
+        except Exception:
+            pass
+        try:
+            entry = require_engagement()
+            import_gofenrir_db(workspace_name=entry.nxc_workspace or entry.name)
         except Exception:
             pass
 
@@ -523,6 +529,31 @@ def cmd_sync_nxc(
     scope = "all workspaces" if all_workspaces else f"workspace '{workspace_name}'"
     console.print(
         f"[green]NXC sync complete[/green] [dim]({scope})[/dim]: creds={result['creds']} hosts={result['hosts']} links={result['links']}"
+    )
+
+
+@sync_app.command("gofenrir")
+def cmd_sync_gofenrir(
+    workspace_path: str = typer.Option(None, "--workspace-path", help="Path to ~/.gofenrir (default: ~/.gofenrir)"),
+    workspace_name: str = typer.Option(None, "--workspace", "-w", help="Single GoFenrir workspace to import (default: engagement-linked)"),
+    all_workspaces: bool = typer.Option(False, "--all", help="Import from all GoFenrir workspaces (overrides engagement link)"),
+) -> None:
+    if workspace_name is None and not all_workspaces:
+        try:
+            entry = require_engagement()
+            workspace_name = entry.nxc_workspace or entry.name
+        except MissingEngagementError as exc:
+            _handle_missing_engagement(exc)
+    try:
+        result = import_gofenrir_db(workspace_path, workspace_name=workspace_name)
+    except FileNotFoundError as exc:
+        console.print(f"[red]{exc}[/red]")
+        raise typer.Exit(code=1)
+    except MissingEngagementError as exc:
+        _handle_missing_engagement(exc)
+    scope = "all workspaces" if all_workspaces else f"workspace '{workspace_name}'"
+    console.print(
+        f"[green]GoFenrir sync complete[/green] [dim]({scope})[/dim]: creds={result['creds']} hosts={result['hosts']} links={result['links']}"
     )
 
 
